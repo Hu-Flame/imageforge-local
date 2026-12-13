@@ -4,7 +4,7 @@
 
 Offline batch image conversion and editing in your browser. Images stay on your device. The interface is in Simplified Chinese.
 
-[下载离线版](https://github.com/Hu-Flame/imageforge-local/releases) · [使用说明](outputs/README.md) · [更新日志](CHANGELOG.md)
+[在线使用](https://hu-flame.github.io/imageforge-local/) · [下载离线版](https://github.com/Hu-Flame/imageforge-local/releases) · [使用说明](outputs/README.md) · [更新日志](CHANGELOG.md)
 
 ![ImageForge Local 批量转换界面，展示四张内置示例图和原图与处理结果的分屏对比](logs/desktop.png)
 
