@@ -1,0 +1,31 @@
+name: Verify ImageForge Local
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run regression tests
+        run: node outputs/test_verify.mjs
+      - name: Build and verify the portable ZIP
+        run: python -B work/package.py

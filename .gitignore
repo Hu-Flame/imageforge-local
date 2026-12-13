@@ -1,0 +1,17 @@
+/.env
+/.env.*
+/.venv/
+/inputs/
+/logs/*
+!/logs/desktop.png
+/work/*
+!/work/package.py
+/outputs/ImageForge-Local.zip
+/outputs/ImageForge-Local.zip.sha256
+__pycache__/
+*.py[cod]
+*.key
+*.pem
+*.pfx
+.DS_Store
+Thumbs.db

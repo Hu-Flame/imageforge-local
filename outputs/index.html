@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="dark">
+  <title>ImageForge Local · 本地图片工作台</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <script defer src="icons.js"></script>
+  <script defer src="pipeline.js"></script>
+  <script defer src="encoders.js"></script>
+  <script defer src="zip.js"></script>
+  <script defer src="pdf.js"></script>
+  <script defer src="c-array.js"></script>
+  <script defer src="stitch.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="viewer.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1><img alt="" width="34" height="34" src="mark.svg">ImageForge <span>Local</span></h1>
+  <nav aria-label="功能模式" id="modes">
+    <button data-mode="convert" aria-pressed="true"><i data-i="convert"></i>批量转换</button>
+    <button data-mode="stitch" aria-pressed="false"><i data-i="stitch"></i>长图拼接</button>
+    <button data-mode="grid" aria-pressed="false"><i data-i="grid"></i>网格切图</button>
+    <button data-mode="chip" aria-pressed="false"><i data-i="chip"></i>嵌入式取模</button>
+  </nav>
+  <div class="header-end"><span class="offline"><i data-i="shield"></i>离线运行</span><button id="help" title="使用帮助" aria-label="使用帮助"><i data-i="help"></i></button></div>
+</header>
+<main>
+  <aside class="queue" aria-label="图片队列">
+    <div class="bar">
+      <h2><i data-i="layers"></i>图片队列<span class="badge" id="count">0</span></h2>
+      <button class="plain" id="clear"><i data-i="trash"></i>清空</button>
+    </div>
+    <div class="imports">
+      <div class="pair">
+        <button id="add"><i data-i="plus"></i>添加图片</button>
+        <button id="folder"><i data-i="folder"></i>导入文件夹</button>
+      </div>
+      <button id="drop"><i data-i="upload"></i>拖放图片到这里</button>
+      <input id="files" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,.svg,.avif,image/avif" hidden>
+      <input id="directory" type="file" webkitdirectory multiple accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,.svg,.avif,image/avif" hidden>
+    </div>
+    <details id="importFailures" hidden><summary></summary><ul></ul></details>
+    <ol id="list" aria-label="图片列表，可拖动排序"></ol>
+    <div class="queue-footer">
+      <div class="row"><span id="total"></span><span id="sum" class="mono"></span></div>
+      <button id="demo"><i data-i="spark"></i>载入示例图片</button>
+    </div>
+  </aside>
+
+  <section id="workspace" aria-label="图片预览">
+    <div class="bar preview-bar">
+      <h2><i data-i="image"></i><span id="title">图片预览</span></h2>
+      <div class="row">
+        <button id="copyPreview" aria-label="复制 Base64 (Data URL)" title="复制 Base64 (Data URL)"><i data-i="copy"></i><span>Base64</span></button>
+        <button id="prev" title="上一张" aria-label="上一张"><i data-i="left"></i></button>
+        <span class="mono" id="page">0 / 0</span>
+        <button id="next" title="下一张" aria-label="下一张"><i data-i="right"></i></button>
+      </div>
+    </div>
+    <div class="stage">
+      <div id="viewport">
+        <div id="surface" hidden>
+          <div id="after"></div><div id="before"></div><div id="lines"></div>
+          <div id="split" role="slider" tabindex="0" aria-label="原图显示比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+            <span><i data-i="handle"></i></span>
+          </div>
+        </div>
+        <div id="labels" hidden><span>原图</span><span>处理后</span></div>
+        <div id="empty"><i data-i="image"></i><strong>添加图片开始处理</strong><span>PNG · JPEG · WebP · BMP · GIF · SVG · AVIF</span><button id="tryDemo">试用示例图片</button></div>
+      </div>
+      <div id="tools" role="group" aria-label="预览工具">
+        <button id="compare" title="切换分屏对比" aria-pressed="true"><i data-i="split"></i>对比</button>
+        <b></b><button id="out" title="缩小" aria-label="缩小"><i data-i="minus"></i></button>
+        <button id="zoom" class="mono" title="原始大小">100%</button>
+        <button id="in" title="放大" aria-label="放大"><i data-i="plus"></i></button>
+        <b></b><button id="fit" title="适应窗口" aria-label="适应窗口"><i data-i="fit"></i></button>
+        <button id="full" title="全屏预览" aria-label="全屏预览"><i data-i="full"></i></button>
+      </div>
+    </div>
+    <section id="codeBox" hidden>
+      <div class="bar"><h2><i data-i="code"></i>C 语言数组</h2><button class="plain" id="copy"><i data-i="copy"></i>复制代码</button></div>
+      <textarea readonly id="code" spellcheck="false" wrap="off" aria-label="生成的 C 语言数组代码"></textarea>
+    </section>
+    <div id="stats" aria-live="polite"></div>
+  </section>
+
+  <aside class="inspector" aria-label="处理参数与导出">
+    <div class="bar">
+      <h2><i data-i="settings"></i><span id="heading">转换设置</span></h2>
+      <button class="plain" id="reset"><i data-i="undo"></i>重置</button>
+    </div>
+    <form id="options" autocomplete="off">
+      <section data-for="stitch">
+        <h3>拼接方向</h3>
+        <div class="choice" data-key="axis">
+          <button type="button" value="vertical" aria-pressed="true"><i data-i="vertical"></i>纵向</button>
+          <button type="button" value="horizontal"><i data-i="horizontal"></i>横向</button>
+        </div>
+        <label class="row"><span id="unifyLabel">统一宽度</span><input type="checkbox" id="unify" checked></label>
+        <div class="pair">
+          <label>图片间距<span class="num"><input type="number" id="gap" min="0" max="4096" value="12">px</span></label>
+          <label>外边距<span class="num"><input type="number" id="margin" min="0" max="4096" value="0">px</span></label>
+        </div>
+        <p class="note">拖动左侧图片调整顺序，或选中后按 Alt + ↑ / ↓。</p>
+      </section>
+      <section data-for="grid">
+        <h3>切图布局</h3>
+        <div class="choice" data-presets="tiles">
+          <button type="button" value="3x3">九宫格</button><button type="button" value="2x2">四宫格</button><button type="button" value="1x3">三联图</button>
+        </div>
+        <div class="pair">
+          <label>行数<input type="number" id="rows" min="1" max="100" value="3"></label>
+          <label>列数<input type="number" id="cols" min="1" max="100" value="3"></label>
+        </div>
+        <p id="tileInfo" class="note"></p>
+      </section>
+      <section data-for="convert stitch grid">
+        <h3>输出格式</h3>
+        <div class="choice formats" data-key="format">
+          <button type="button" value="png">PNG</button><button type="button" value="jpeg">JPEG</button><button type="button" value="webp" aria-pressed="true">WebP</button><button type="button" value="bmp">BMP</button><button type="button" value="ico">ICO</button>
+        </div>
+        <div id="qualityBox">
+          <label for="quality" class="row">图像质量<output for="quality"></output></label>
+          <input type="range" id="quality" min="1" max="100" value="85">
+        </div>
+        <div id="icoBox" hidden>
+          <div class="row">图标尺寸（可多选）</div>
+          <div class="checks mono">
+            <label><input type="checkbox" value="16" checked>16</label><label><input type="checkbox" value="32" checked>32</label><label><input type="checkbox" value="48" checked>48</label>
+            <label><input type="checkbox" value="64" checked>64</label><label><input type="checkbox" value="128" checked>128</label><label><input type="checkbox" value="256" checked>256</label>
+          </div>
+        </div>
+        <label class="row" id="bgBox">背景填充色<span class="swatch"><input id="bg" type="color" value="#ffffff"><output for="bg"></output></span></label>
+      </section>
+      <section data-for="convert">
+        <h3>调整尺寸</h3>
+        <div id="svgBox" hidden>
+          <label class="row">SVG 导出倍率<select id="svgScale" class="mono"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label>
+          <p class="note" id="svgNote"></p>
+        </div>
+        <div class="choice" data-key="resize">
+          <button type="button" value="original" aria-pressed="true">原始</button><button type="button" value="percent">按比例</button><button type="button" value="limit">限宽高</button><button type="button" value="fixed">固定</button>
+        </div>
+        <label class="row" id="percentBox">缩放比例<span class="num"><input type="number" id="percent" min="1" max="500" value="75">%</span></label>
+        <div class="pair" id="sizeBox">
+          <label class="num"><span id="wLabel">宽</span><input type="number" id="width" value="1280" min="1" max="16384">px</label>
+          <i id="lock" data-i="link"></i>
+          <label class="num"><span id="hLabel">高</span><input type="number" id="height" value="720" min="1" max="16384">px</label>
+        </div>
+        <select id="fitMode" aria-label="固定尺寸适配方式"><option value="cover">居中裁剪</option><option value="contain">留白填充</option></select>
+        <p class="note" id="limitNote">保持宽高比，仅缩小超出限制的图片。</p>
+      </section>
+      <section data-for="convert">
+        <label class="row strong">添加水印<input type="checkbox" id="water"></label>
+        <div id="markBox">
+          <div class="choice" data-key="mark"><button type="button" value="text" aria-pressed="true">文字水印</button><button type="button" value="logo">图片水印</button></div>
+          <div id="textBox">
+            <input id="text" type="text" aria-label="水印文字" placeholder="输入水印文字" value="ImageForge" maxlength="180">
+            <div class="pair">
+              <label class="num">字号<input type="number" min="1" max="2048" value="48" id="fontSize">px</label>
+              <label class="swatch"><input type="color" id="color" value="#ffffff" aria-label="水印颜色"><output for="color"></output></label>
+            </div>
+          </div>
+          <div id="logoBox">
+            <input id="logo" type="file" accept="image/png,.png" hidden>
+            <button type="button" id="pickLogo"><i data-i="upload"></i><span>选择 PNG 图片</span></button>
+            <label class="row" for="logoScale">占图宽比例<output for="logoScale"></output></label>
+            <input type="range" id="logoScale" min="1" max="100" value="20">
+          </div>
+          <label class="row" for="opacity">不透明度<output for="opacity"></output></label>
+          <input type="range" id="opacity" min="0" max="100" value="65">
+          <label class="row" for="angle">旋转角度<output for="angle"></output></label>
+          <input type="range" id="angle" min="-180" max="180" value="0">
+          <label class="row">位置<select id="position"><option value="br">右下角</option><option value="bl">左下角</option><option value="tr">右上角</option><option value="tl">左上角</option><option value="tile">全图平铺</option></select></label>
+        </div>
+      </section>
+      <section data-for="convert stitch grid">
+        <h3><label for="pattern">文件命名</label><button type="button" id="nameHelp" aria-label="查看命名规则" title="查看命名规则"><i data-i="help"></i></button></h3>
+        <input type="text" id="pattern" spellcheck="false" value="{name}_converted.{ext}" maxlength="140">
+        <p class="note" id="nameExample"></p>
+      </section>
+      <section data-for="chip">
+        <h3>屏幕尺寸</h3>
+        <div class="choice mono" data-presets="screen">
+          <button type="button" value="128x64">128×64</button><button type="button" value="240x240">240×240</button><button type="button" value="320x240">320×240</button>
+        </div>
+        <div class="pair">
+          <label class="num">宽<input type="number" id="screenWidth" min="1" max="4096" value="128">px</label>
+          <label class="num">高<input type="number" id="screenHeight" min="1" max="4096" value="64">px</label>
+        </div>
+      </section>
+      <section data-for="chip">
+        <h3>像素格式</h3>
+        <div class="choice" data-key="pixel"><button type="button" value="mono" aria-pressed="true">单色 1-bit</button><button type="button" value="rgb565">RGB565</button></div>
+        <div id="monoBox">
+          <label class="row" for="threshold">二值化阈值<output for="threshold"></output></label>
+          <input type="range" min="0" max="255" value="128" id="threshold">
+          <label class="row">反色<input type="checkbox" id="invert"></label>
+          <label class="row">Floyd–Steinberg 抖动<input type="checkbox" id="dither" checked></label>
+          <label class="row">取模方向<select id="direction"><option value="horizontal">横向 · 高位在左</option><option value="vertical">纵向 · 低位在上</option></select></label>
+        </div>
+        <div id="rgbBox">
+          <label class="row">字节序<select id="endian"><option value="big">大端 · 高字节在前</option><option value="little">小端 · 低字节在前</option></select></label>
+          <p class="note">常量按小端处理器的内存布局排列。可下载原始字节流核对顺序。</p>
+        </div>
+        <p class="note">按目标宽高拉伸，透明区域按黑色处理。</p>
+      </section>
+      <section data-for="chip"><label for="variable" class="strong">数组名称</label><input type="text" id="variable" value="image_data" maxlength="60" spellcheck="false"></section>
+    </form>
+    <div class="exports">
+      <div id="message" role="status" hidden></div>
+      <button class="primary" id="batch"><i data-i="archive"></i><span>打包下载 ZIP</span></button>
+      <div class="pair">
+        <button id="save"><i data-i="download"></i><span>下载当前</span></button>
+        <button id="write"><i data-i="folderDown"></i><span>保存到文件夹</span></button>
+      </div>
+      <div id="extraExports">
+        <div class="pair">
+          <button id="base64" title="复制 Base64 (Data URL)" aria-label="复制 Base64 (Data URL)" aria-describedby="base64Hint"><i data-i="code"></i>复制 Base64</button>
+          <button id="pdf" aria-haspopup="dialog"><i data-i="document"></i>合并导出为 PDF</button>
+        </div>
+        <p id="base64Hint" class="note" hidden></p>
+      </div>
+      <div hidden id="progress"><div class="row"><span></span><button id="cancel">取消</button></div><progress max="1" value="0"></progress></div>
+    </div>
+  </aside>
+</main>
+
+<template id="itemTemplate">
+  <li draggable="true">
+    <i data-i="grip"></i>
+    <button class="select">
+      <span class="thumbnail"></span>
+      <span class="desc"><strong></strong><span class="dims mono"></span><span class="sizes mono"></span></span>
+    </button>
+    <span class="actions">
+      <button data-act="up" title="上移" aria-label="上移"><i data-i="up"></i></button>
+      <button data-act="down" title="下移" aria-label="下移"><i data-i="down"></i></button>
+      <button data-act="remove" title="移除" aria-label="移除"><i data-i="close"></i></button>
+    </span>
+  </li>
+</template>
+<div id="dragOverlay" hidden><i data-i="upload"></i>松开以导入图片</div>
+<div id="toast" role="status" hidden></div>
+<dialog id="manualCopy" aria-labelledby="manualHeading">
+  <form method="dialog"><h2 id="manualHeading">手动复制 Data URL</h2><button aria-label="关闭"><i data-i="close"></i></button></form>
+  <p>浏览器限制了自动复制。文本已全选，请按 Ctrl + C 或 ⌘ + C 复制。</p>
+  <textarea id="manualText" aria-label="完整 Data URL" readonly wrap="off" spellcheck="false"></textarea>
+</dialog>
+<dialog id="pdfDialog" aria-labelledby="pdfHeading">
+  <div class="row">
+    <h2 id="pdfHeading"><i data-i="document"></i>合并导出为 PDF</h2>
+    <button id="pdfClose" aria-label="关闭"><i data-i="close"></i></button>
+  </div>
+  <p class="note">每张图片占一页，按队列顺序排列。沿用当前尺寸、SVG 倍率和水印。</p>
+  <div class="row pdf-selection">
+    <label><input type="checkbox" id="pdfAll">全选</label>
+    <span id="pdfCount" class="mono" aria-live="polite"></span>
+  </div>
+  <div id="pdfPages" role="group" aria-label="选择要合并的图片"></div>
+  <div class="pdf-settings">
+    <label class="row">页面布局
+      <select id="pdfLayout">
+        <option value="auto">按各图原尺寸自适应分页</option>
+        <option value="portrait">A4 纵向 · 等比居中</option>
+        <option value="landscape">A4 横向 · 等比居中</option>
+      </select>
+    </label>
+    <label id="pdfMargins" class="row" hidden>页边距
+      <select id="pdfMargin">
+        <option value="none">无边距</option>
+        <option value="narrow">窄边距 · 10 mm</option>
+        <option value="normal" selected>标准边距 · 20 mm</option>
+      </select>
+    </label>
+    <label class="row">透明区域填充色<span class="swatch"><input id="pdfBg" type="color" value="#ffffff"><output for="pdfBg"></output></span></label>
+    <div>
+      <label for="pdfQuality" class="row">JPEG 质量<output for="pdfQuality"></output></label>
+      <input type="range" id="pdfQuality" min="1" max="100" value="85">
+    </div>
+  </div>
+  <div class="row pdf-footer">
+    <button id="pdfCancel">取消</button>
+    <button class="primary" id="pdfExport" disabled><i data-i="download"></i>导出 PDF</button>
+  </div>
+</dialog>
+<dialog id="guide">
+  <form method="dialog"><h2>使用帮助</h2><button aria-label="关闭"><i data-i="close"></i></button></form>
+  <h3>本地处理</h3>
+  <p>可直接双击 index.html。所有图片和设置仅留在当前页面，刷新即清空。第一次导入会替换启动时的示例。支持 PNG、JPEG、WebP、BMP、GIF、SVG 和 AVIF，动画只取静态帧。</p>
+  <h3>预览和排序</h3>
+  <p>拖动分隔线比较原图和实际编码结果。滚轮缩放，拖动画布平移。点击缩放数字回到 1:1。拖动队列图片可排序，也可用 Alt + ↑ / ↓。</p>
+  <h3>转换与导出</h3>
+  <p>批量转换按队列逐张执行。JPEG 和 WebP 可调质量，JPEG 与 BMP 会填充透明区域。重新绘制会去除源文件 EXIF。拼接按队列顺序，切图从左到右、从上到下。</p>
+  <p>大量文件建议直接保存到文件夹。若浏览器未开放文件夹选择，请使用本地启动器或打包下载 ZIP。已存在的文件会自动改名避让。</p>
+  <h3>SVG、PDF 与 Base64</h3>
+  <p>在批量转换中，SVG 会先按所选倍率绘制，再应用尺寸设置。合并 PDF 时可勾选图片，选择自适应或 A4 居中分页。复制 Base64 会把当前转换结果完整复制为 Data URL，文本体积约为文件的 4/3。</p>
+  <h3>文件命名</h3>
+  <p><code>{name}</code> 原名，<code>{index}</code> 从 001 开始编号，<code>{ext}</code> 输出扩展名。切图另支持 <code>{row}</code> 和 <code>{col}</code>。例如 <code>img_{index}.{ext}</code>。</p>
+  <h3>嵌入式取模</h3>
+  <p>单色模式白点为 1，横向逐行高位在左，纵向每 8 行一页、低位在上，不足补零。RGB565 支持选择传输字节序。可复制数组、保存头文件或原始字节。</p>
+</dialog>
+<noscript>请在浏览器中启用 JavaScript。</noscript>
+</body>
+</html>

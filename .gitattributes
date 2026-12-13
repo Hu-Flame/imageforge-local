@@ -1,0 +1,4 @@
+* text=auto
+# 保留已验证交付文件的字节，包括原有换行。
+/outputs/** -text whitespace=cr-at-eol,-blank-at-eof
+/LICENSE -text whitespace=cr-at-eol

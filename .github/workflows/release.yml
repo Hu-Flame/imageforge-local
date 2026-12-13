@@ -1,0 +1,35 @@
+name: Prepare a draft release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Run regression tests
+        run: node outputs/test_verify.mjs
+      - name: Build and verify the portable ZIP
+        run: python -B work/package.py
+      - name: Attach ZIP and checksum to the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            outputs/ImageForge-Local.zip outputs/ImageForge-Local.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "ImageForge Local $GITHUB_REF_NAME" --generate-notes
